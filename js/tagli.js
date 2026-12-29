@@ -1,0 +1,47 @@
+// Le sezioni della casa: due tagli verticali con muri, solai, soffitti, aperture e altezze quotate.
+import { bbox, frames, toWorld } from './geom.js';
+import { mass, spot, beyond } from './home.js';
+import { wallT } from './porte.js';
+import { roofAt } from './tetto.js';
+import { dim, sizes, SCELTE } from './quotate.js';
+import { it } from './relazione.js';
+
+const INK = '#1c2122', DIM = '#666d6e', SOFT = '#8d9391', HAIR = '#c3c8c6', FILL = '#3a4142';
+/** tratti in cui una retta attraversa un poligono: ax 0 = taglio lungo x a z = pos */
+function cross(poly, ax, pos) { const X = []; for (let i = 0, k = poly.length - 1; i < poly.length; k = i++) { const a = poly[i], b = poly[k]; if ((a[1 - ax] > pos) !== (b[1 - ax] > pos)) X.push(a[ax] + (pos - a[1 - ax]) / (b[1 - ax] - a[1 - ax]) * (b[ax] - a[ax])); } X.sort((p, q) => p - q); const out = []; for (let i = 0; i + 1 < X.length; i += 2) if (X[i + 1] - X[i] > 0.01) out.push([X[i], X[i + 1]]); return out; }
+/** quello che il taglio incontra su un piano. `R` sono le stanze salvate, con altezza e soffitto */
+export function slice({ P, R }, ax, pos) {
+  const te = wallT(P), rooms = [], walls = [], holes = [], seen = [];
+  for (const r of P.rooms) if (r.use !== 'balcone') for (const [a, b] of cross(r.poly, ax, pos)) rooms.push({ r, a, b, tall: v => { const q = R[r.id], at = q.at || [0, 0], p = ax ? [pos, v] : [v, pos]; return roofAt(q, p[0] - at[0], p[1] - at[1]); } });
+  for (const m of mass(P)) { let l = cross(m.out, ax, pos); for (const h of m.holes) for (const [a, b] of cross(h, ax, pos)) l = l.flatMap(([u, v]) => b <= u || a >= v ? [[u, v]] : [[u, a], [b, v]]); for (const { a, b } of rooms) l = l.flatMap(([u, v]) => b <= u || a >= v ? [[u, v]] : [[u, a], [b, v]]); walls.push(...l.filter(([u, v]) => v - u > 0.015)); }
+  for (const o of P.ops) { const s = spot(P, o); if (!s || s.r.use === 'balcone') continue; const b = beyond(P, o), z = sizes(o, s.w, R[o.room]), c = ax ? [s.Z, s.X] : [s.X, s.Z], along = Math.abs(ax ? s.f.s : s.f.c) > 0.99, gap = b ? b.gap : te;
+    if (!along) { if (Math.abs(c[1] - pos) < s.w / 2) { const q = toWorld(s.f, s.x, -gap)[ax]; holes.push({ a: Math.min(c[0], q), b: Math.max(c[0], q), ...z, glass: o.kind === 'window' || o.glass, side: Math.sign(q - c[0]) }); } }
+    else for (const [room, d] of [[s.r, c[1]], ...(b ? [[b.room, toWorld(s.f, s.x, -gap)[1 - ax]]] : [])]) { const q = rooms.find(e => e.r === room && c[0] > e.a && c[0] < e.b); if (q && d < pos && !seen.some(e => Math.abs(e.c - c[0]) < 0.1)) { const n = room === s.r ? toWorld(s.f, 0, 1)[1 - ax] - s.f[ax ? 'x' : 'z'] : s.f[ax ? 'x' : 'z'] - toWorld(s.f, 0, 1)[1 - ax]; if (n > 0) seen.push({ c: c[0], ...z, glass: o.kind === 'window' || o.glass, open: o.open }); } } }
+  return { rooms: rooms.sort((p, q) => p.a - q.a), walls: walls.sort((p, q) => p[0] - q[0]), holes, seen };
+}
+/** il punto dove il taglio racconta di piu': tante stanze, qualche porta e finestra, mai dentro un muro */
+export function best(floors, ax) { const b = bbox(floors.flatMap(f => f.P.rooms.filter(r => r.use !== 'balcone').flatMap(r => r.poly))), lo = ax ? b.x0 : b.z0, L = ax ? b.w : b.d; let top = null; for (let i = 1; i < 60; i++) { const pos = lo + L * i / 60; let s = 0; for (const f of floors) { const q = slice(f, ax, pos); s += new Set(q.rooms.map(e => e.r.id)).size * 2 + q.holes.length * 1.1 + q.seen.length * 0.3 + q.rooms.reduce((n, e) => n + e.b - e.a, 0) * 0.4 - (q.walls.some(([u, v]) => v - u > 0.8) ? 4 : 0); } if (!top || s > top.s + 1e-6) top = { s, pos }; } return { pos: top.pos, lo, L }; }
+
+/** una tavola per taglio. name = A o B; sol = spessore dei solai */
+export function draw(S, T, floors, ax, pos, sol, name, box, sc, nameOf) {
+  const all = bbox(floors.flatMap(f => f.P.rooms.filter(r => r.use !== 'balcone').flatMap(r => r.poly))), te = Math.max(...floors.map(f => wallT(f.P))), lo = (ax ? all.z0 : all.x0) - te, hi = (ax ? all.z1 : all.x1) + te; let y0 = 0; const lev = floors.map(f => { const h = Math.max(...f.P.rooms.filter(r => r.use !== 'balcone').map(r => f.R[r.id].h)), l = { ...f, y: y0, h, cut: slice(f, ax, pos) }; y0 += h + sol; return l; }), tot = y0 + sol;
+  const fits = s => (hi - lo) * 1000 / s / S.k <= box.w - 52 && tot * 1000 / s / S.k <= box.h - 26, scale = sc && fits(sc) ? sc : SCELTE.find(fits) || 500, u = 1000 / scale / S.k, ox = box.x + 32 + (box.w - 52 - (hi - lo) * u) / 2, oy = box.y + (box.h - 26 + tot * u) / 2 - sol * u, A = (x, y) => [ox + (x - lo) * u, oy - y * u], rect = (a, b, y1, y2, c) => S.box(...A(a, y2), (b - a) * u, (y2 - y1) * u, c);
+  for (const [i, l] of lev.entries()) {
+    const q = l.cut, ends = [...q.walls.flat(), ...q.rooms.flatMap(e => [e.a, e.b])]; if (!ends.length) continue; const a = Math.min(...ends), b = Math.max(...ends), top = l.y + l.h, last = i === lev.length - 1; if (!i) rect(a, b, -sol, 0, FILL);
+    for (const [c, d] of q.walls) { const n = q.rooms.filter(e => Math.abs(e.a - d) < 0.03 || Math.abs(e.b - c) < 0.03).map(e => e.tall(Math.abs(e.a - d) < 0.03 ? e.a + 0.005 : e.b - 0.005)); rect(c, d, l.y, last && n.length ? l.y + Math.max(...n) : top, INK); }
+    // soffitto: piano o inclinato, con il solaio sopra
+    for (const e of q.rooms) { const n = 24, pts = Array.from({ length: n + 1 }, (_, k) => { const x = e.a + (e.b - e.a) * Math.min(0.999, Math.max(0.001, k / n)); return [x, l.y + e.tall(x)]; }), slant = pts.some(p => Math.abs(p[1] - pts[0][1]) > 0.02), up = last && slant ? pts.map(([x, y]) => [x, y + sol]) : [[e.a, top + sol], [e.b, top + sol]]; S.poly([...pts.map(p => A(...p)), ...up.reverse().map(p => A(...p))], FILL); S.path(pts.map(p => A(...p)), INK, 0.35); }
+    for (const [c, d] of q.walls) if (!last || !q.rooms.some(e => R(e, l))) rect(c, d, top, top + sol, FILL);
+    for (const h of q.holes) { rect(h.a - 0.002, h.b + 0.002, l.y + h.y, l.y + h.y + h.h, '#ffffff'); const m = (h.a + h.b) / 2; if (h.glass) for (const k of [-0.02, 0.02]) S.line(...A(m + k, l.y + h.y), ...A(m + k, l.y + h.y + h.h), INK, 0.2); for (const v of [h.a, h.b]) S.line(...A(v, l.y + h.y), ...A(v, l.y + h.y + h.h), SOFT, 0.14); S.line(...A(h.a, l.y + h.y + h.h), ...A(h.b, l.y + h.y + h.h), INK, 0.3); if (h.y > 0.01) S.line(...A(h.a, l.y + h.y), ...A(h.b, l.y + h.y), INK, 0.3); }
+    for (const v of q.seen) { const [X, Y] = A(v.c - v.w / 2, l.y + v.y + v.h); S.box(X, Y, v.w * u, v.h * u, null, SOFT, 0.18); if (v.glass) S.line(...A(v.c, l.y + v.y), ...A(v.c, l.y + v.y + v.h), SOFT, 0.14); }
+    for (const e of q.rooms) { const w = e.b - e.a, [X, Y] = A((e.a + e.b) / 2, l.y + Math.min(e.tall(e.a + 0.01), e.tall(e.b - 0.01), l.h) - 0.3), n = nameOf(e.r.id), z = w * u > 24 ? 7.6 : 6; S.d.setFillColor('#ffffff'); const tw = S.width(n, { s: z, b: 1 }) + 2; if (tw < w * u) { S.box(X - tw / 2, Y - 3, tw, 4.4, '#ffffff'); S.text(n, X, Y, { s: z, b: 1, a: 'center' }); } if (w * u > 9) { let x = e.a + Math.min(0.45, w * 0.22); for (let j = 1; j < 20; j++) { const t = e.a + w * j / 20; if (w * j / 20 * u > 3.6 && !q.seen.some(v => Math.abs(v.c - t) < v.w / 2 + 2.4 / u)) { x = t; break; } } dim(S, A(x, l.y), A(x, l.y + e.tall(x)), it(e.tall(x)), { s: 6 }); } }
+    for (const h of q.holes) if (h.glass) for (const e of [a, b]) if (Math.abs((e === a ? h.a : h.b) - e) < 0.02) { const X = A(e, 0)[0] + (e === a ? -5 : 5), pts = [0, h.y, h.y + h.h, l.h].filter((v, i, z) => !i || v - z[i - 1] > 0.015); for (let j = 1; j < pts.length; j++) dim(S, [X, A(0, l.y + pts[j - 1])[1]], [X, A(0, l.y + pts[j])[1]], it(pts[j] - pts[j - 1]), { s: 5.2 }); }
+    const [LX, ly] = A(lo, l.y), lx = LX - 7; S.line(lx - 17, ly, lx - 3, ly, DIM, 0.15); S.poly([[lx - 5, ly], [lx - 6.2, ly - 2], [lx - 3.8, ly - 2]], INK); S.text((l.y < 0.005 ? '±' : '+') + it(l.y), lx - 17, ly - 1, { s: 6.4, b: 1 }); if (l.name) S.text(l.name, lx - 17, ly + 3, { s: 5.8, c: DIM });
+  }
+  const g = lev.find(l => l.cut.rooms.length); if (g) { const c = [...new Set([...g.cut.walls.flat(), ...g.cut.rooms.flatMap(e => [e.a, e.b])].map(v => Math.round(v * 1000) / 1000))].sort((a, b) => a - b).filter((v, i, l) => !i || v - l[i - 1] > 0.015), base = A(0, -sol)[1]; for (let i = 1; i < c.length; i++) dim(S, [A(c[i - 1], 0)[0], base + 6], [A(c[i], 0)[0], base + 6], it(c[i] - c[i - 1])); dim(S, [A(c[0], 0)[0], base + 12], [A(c[c.length - 1], 0)[0], base + 12], it(c[c.length - 1] - c[0]), { s: 6.6, b: 1 }); for (const v of [c[0], c[c.length - 1]]) S.line(A(v, 0)[0], base + 1, A(v, 0)[0], base + 13, HAIR, 0.1); }
+  if (lev.length > 1) { const X = A(hi, 0)[0] + 12; for (const [i, l] of lev.entries()) { dim(S, [X, A(0, l.y)[1]], [X, A(0, l.y + l.h)[1]], it(l.h)); if (i < lev.length - 1) dim(S, [X, A(0, l.y + l.h)[1]], [X, A(0, l.y + l.h + sol)[1]], it(sol)); } }
+  // piantina con la linea di taglio
+  const f = lev[0].P, b = bbox(f.rooms.flatMap(r => r.poly)), k = Math.min(44 / (b.w + 1), 22 / (b.d + 1)), kx = box.x + box.w - 2 - (b.w + 0.6) * k, ky = box.y > 60 ? box.y + 8 : 9, Q = ([x, z]) => [kx + (x - b.x0) * k, ky + (z - b.z0) * k]; for (const r of f.rooms) S.poly(r.poly.map(Q), r.use === 'balcone' ? null : '#e7e6e1', SOFT, 0.18); const [p, q] = ax ? [[pos, b.z0 - 0.7], [pos, b.z1 + 0.7]] : [[b.x0 - 0.7, pos], [b.x1 + 0.7, pos]]; S.line(...Q(p), ...Q(q), '#cf3a2c', 0.35, [2.4, 0.8]); for (const e of [p, q]) { const [X, Y] = Q(e); S.text(name, X + (ax ? 1.8 : e === p ? -1.8 : 1.8), Y + (ax ? (e === p ? 0 : 2) : 0.9), { s: 7, b: 1, c: '#cf3a2c', a: 'center' }); }
+  return scale;
+}
+const R = (e, l) => Math.abs(e.tall((e.a + e.b) / 2) - l.h) > 0.05;

@@ -1,0 +1,28 @@
+// Realta' aumentata: un arredo della stanza diventa un file che iPhone e Android sanno appoggiare sul pavimento di casa, a grandezza vera.
+import * as THREE from 'three';
+
+export const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+/** Safari su iPhone apre i file USDZ da un link con rel="ar" */
+export const quick = () => { const a = document.createElement('a'); return !!(a.relList && a.relList.supports && a.relList.supports('ar')); };
+/** copia pulita del pezzo: solo superfici vere, centrata, base a terra; immagini ridotte */
+function bare(g) {
+  const G = new THREE.Group(), tex = new Map(), mats = new Map(); g.updateMatrixWorld(true); const small = t => { if (!t) return null; if (tex.has(t)) return tex.get(t); let q = t; try { const im = t.image, k = 512 / Math.max(im.width, im.height); if (k < 1) { const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); const x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height); q = t.clone(); q.source = new THREE.Source(c); q.needsUpdate = true; } } catch (e) { q = t; } tex.set(t, q); return q; };
+  const wear = m => { if (mats.has(m)) return mats.get(m); const s = new THREE.MeshStandardMaterial({ color: m.color, map: small(m.map), roughness: Math.min(1, m.roughness ?? 0.8), metalness: m.metalness ?? 0, transparent: m.transparent, opacity: m.opacity, side: m.side === 2 ? 2 : 0 }); if (m.emissive && m.emissiveIntensity && m.emissive.getHex()) { s.emissive = m.emissive.clone(); s.emissiveIntensity = Math.min(1, m.emissiveIntensity); } mats.set(m, s); return s; };
+  g.traverse(o => { if (!o.isMesh || !o.visible) return; const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m.isMeshStandardMaterial) return; const q = new THREE.Mesh(o.geometry.clone().applyMatrix4(o.matrixWorld), wear(m)); G.add(q); }); const b = new THREE.Box3().setFromObject(G), c = b.getCenter(new THREE.Vector3()); for (const q of G.children) q.geometry.translate(-c.x, -b.min.y, -c.z); const S = new THREE.Scene(); S.add(G); S.updateMatrixWorld(true);
+  return { S, free: () => { for (const q of G.children) q.geometry.dispose(); for (const m of mats.values()) m.dispose(); } };
+}
+/** 'usdz' per iPhone e iPad, 'glb' per Android e per i programmi 3D */
+export async function file(g, kind) {
+  const { S, free } = bare(g); try { if (kind === 'usdz') { const { USDZExporter } = await import('../lib/USDZExporter.js'); return new Blob([await new USDZExporter().parseAsync(S, { quickLookCompatible: true, maxTextureSize: 512, ar: { anchoring: { type: 'plane' }, planeAnchoring: { alignment: 'horizontal' } } })], { type: 'model/vnd.usdz+zip' }); } const { GLTFExporter } = await import('../lib/GLTFExporter.js'); return new Blob([await new GLTFExporter().parseAsync(S, { binary: true, maxTextureSize: 512 })], { type: 'model/gltf-binary' }); } finally { free(); }
+}
+let url = '';
+/** scheda con i passi giusti per il dispositivo. `get()` restituisce il pezzo in 3D; `save(nome, blob)` scarica e risponde con una frase */
+export function viewer({ esc }) {
+  const E = document.createElement('div'); E.className = 'arbox'; E.hidden = true; E.setAttribute('role', 'dialog'); E.setAttribute('aria-modal', 'true'); E.setAttribute('aria-labelledby', 'arh'); document.body.append(E); let from = null, now = null;
+  const close = () => { E.hidden = true; if (from) from.focus({ preventScroll: true }); }; E.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+  E.addEventListener('click', async e => { if (e.target === E) return close(); const b = e.target.closest('button'); if (!b) return; if ('x' in b.dataset) return close(); const k = b.dataset.ar; if (!k) return; const say = E.querySelector('[role=status]'); b.disabled = true; say.textContent = 'Preparo il file'; await new Promise(r => setTimeout(r, 30)); try { say.textContent = await now.save(`${now.slug}.${k}`, await file(now.get(), k)); } catch (err) { console.warn(err); say.textContent = 'Non riesco a preparare questo arredo.'; } b.disabled = false; });
+  return async function open(o) {
+    now = o; from = document.activeElement; const ios = apple(), look = ios && quick(); E.innerHTML = `<div class="arin"><h2 id="arh">${esc(o.name)} a casa tua</h2><p>${ios ? 'Apri il file: la fotocamera appoggia l’arredo sul pavimento, a grandezza vera.' : 'Scarica il file e aprilo sul telefono: la fotocamera appoggia l’arredo sul pavimento, a grandezza vera.'}</p><div class="arb">${look ? '<a class="main" id="arq" rel="ar" hidden><img alt="Apri nella fotocamera"></a>' : ''}<button class="${ios ? 'main' : ''}" data-ar="usdz">File per iPhone e iPad</button><button data-ar="glb">File per Android</button></div><p class="note">Su iPhone basta toccare il file ricevuto. Su Android serve un’app che apra i GLB in realtà aumentata.</p><p role="status"></p><button data-x>Chiudi</button></div>`; E.hidden = false; E.querySelector('button').focus({ preventScroll: true });
+    if (look) try { const b = await file(o.get(), 'usdz'); URL.revokeObjectURL(url); url = URL.createObjectURL(b); const a = E.querySelector('#arq'); if (a) { a.href = url + '#allowsContentScaling=0'; a.querySelector('img').src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="250" height="44"><text x="125" y="28" text-anchor="middle" font-family="Arial" font-size="16" font-weight="600" fill="#12191b">Apri nella fotocamera</text></svg>'); a.hidden = false; } } catch (e) { console.warn(e); }
+  };
+}

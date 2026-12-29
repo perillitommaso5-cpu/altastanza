@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Altastanza</title>
+<meta name="claude:search" content="A 3D home and room planner in Italian. Opens on a landing page with a live 3D sample home; the tool behind it keeps an archive of projects with client data and exports a professional PDF dossier (perspective views, scaled dimensioned plans, furniture schedule, finishes, palettes, surfaces) in A4 or A3 plus a CSV furniture list, for interior designers, architects, surveyors, furniture store consultants and home owners. You upload a scaled floor plan of your home (PDF, photo or scan), which is read in the browser and turned into editable rooms, doors, windows and balconies, or you draw the plan from scratch or start from a typical flat; you can correct walls, set the total square metres, choose what each room is (living room, kitchen, bedroom, bathroom, study, hall, storage, laundry, balcony) and see the whole home in 3D, first empty and then furnished. For a single room you enter the measurements or drag walls and corners on a floor plan to get L-shaped, slanted or notched rooms, place several doors and windows, and pick one of 44 interior styles (from Scandinavian, Wabi-Sabi and Industrial to Baroque, Bauhaus, Memphis, Mediterranean and Moroccan), each with several colour palettes, or build a personal palette with advice on what suits the chosen room; the page works out furniture layouts that fit and shows them in a 3D room you can orbit or walk through. Furniture can be added from a catalogue of sizes, dragged, rotated and removed by hand, and each piece opens on its own to be turned all round. Tapping anything customises it: other models of the same category, materials and colours of every part, sizes, wall finishes and wallpapers, floors, ceilings, doors and windows, curtains, lamps, light tone and strength, pictures (also from a personal photo), mirrors and objects on tables. Dimensions of the furniture, clearances and room are drawn in the 3D view while moving or viewing pieces. Animated people, dogs and cats can live in the room: they walk around the furniture, sit, read, cook and pet the animals. A three-step guided start (room, style, layout) leads to a full-screen dark room with a floating tool dock and Bodoni titles. Also known as an interior design configurator or floor plan editor.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="img/icona.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/home.css">
+<link rel="stylesheet" href="css/fuori.css">
+<link rel="stylesheet" href="css/ufficio.css">
+<link rel="stylesheet" href="css/sito.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head>
+<body>
+<main id="app">
+  <section class="stage" id="stage" aria-label="Stanza in 3D">
+    <canvas id="view" tabindex="0" aria-label="Vista 3D della stanza. Usa le frecce per ruotare o camminare."></canvas>
+    <div class="load" id="load"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path class="arc" d="M17.9 31.6A31 31 0 0 1 36.5 60"/><path d="M27 4H37.5L60 60H48.5ZM27 4 30.3 8 7.5 60H3.5Z"/></svg><p>Altastanza</p><i><b id="bar"></b></i><span id="loadt">Preparo la stanza</span></div>
+    <div class="scrim" aria-hidden="true"></div>
+    <div class="measures" id="measures" aria-hidden="true"></div>
+    <div class="veil" id="veil"><p>Un momento, preparo la vista</p></div>
+    <button id="p-back" class="round" aria-label="Indietro" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="pbar"><button id="p-site" title="Torna alla pagina iniziale" aria-label="Altastanza, pagina iniziale"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path class="arc" d="M17.9 31.6A31 31 0 0 1 36.5 60"/><path d="M27 4H37.5L60 60H48.5ZM27 4 30.3 8 7.5 60H3.5Z"/></svg></button><button id="p-prj" aria-haspopup="dialog"><b id="p-name"></b><small id="p-save">Progetti e dati cliente</small></button><button id="p-undo" title="Annulla (Ctrl o ⌘ + Z)" aria-label="Annulla" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"/></svg></button><button id="p-redo" title="Ripeti (Ctrl o ⌘ + Maiusc + Z)" aria-label="Ripeti" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6 5 5-5 5M20 11H10a5 5 0 0 0 0 10h3"/></svg></button></div>
+    <div class="tools">
+      <button class="round" id="m-home" aria-pressed="false" title="Tutta la casa"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 11.500 12 4l8.500 7.500M6 9.500V20h12V9.500M10 20v-5.500h4V20"/></svg>Casa</button>
+      <button class="round pbtn" id="m-plan" title="Carica o disegna la planimetria"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 13h6M13 4v6M13 14v6M13 14h3"/></svg>Planimetria</button>
+      <div class="seg" role="group" aria-label="Vista"><button id="m-orbit" data-mode="orbit" aria-pressed="true">Stanza</button><button id="m-walk" data-mode="walk" aria-pressed="false">Dentro</button><button id="m-top" data-mode="top" aria-pressed="false">Dall’alto</button></div>
+      <div class="seg dn" id="daytime" role="group" aria-label="Momento della giornata"><button id="dn-giorno" data-v="giorno" aria-pressed="true" aria-label="Giorno" title="Giorno"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.300l1.4 1.4M17.300 17.300l1.4 1.4M5.300 18.700l1.4-1.4M17.300 6.700l1.4-1.4"/></svg><span>Giorno</span></button><button id="dn-tramonto" data-v="tramonto" aria-pressed="false" aria-label="Tramonto" title="Tramonto"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 16a4.500 4.500 0 0 1 9 0M2.500 16h19M6 20h12M12 5v3.500M4.700 8.700l1.700 1.700M19.300 8.700l-1.700 1.700"/></svg><span>Tramonto</span></button><button id="dn-notte" data-v="notte" aria-pressed="false" aria-label="Notte" title="Notte"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg><span>Notte</span></button></div>
+    </div>
+    <div class="seg alts" id="alts" role="group" aria-label="Proposte" hidden></div>
+    <div class="levs" id="levs" role="group" aria-label="Piani della casa" hidden></div>
+    <header class="now" id="now"><h2 id="pname"></h2><p id="ptext"></p><p class="facts" id="pfacts"></p></header>
+    <div class="turnp"><span id="pos"></span><button class="round" id="sprev" aria-label="Proposta precedente"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><button class="round" id="snext" aria-label="Proposta successiva"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
+    <p class="hint" id="hint" role="status"></p>
+    <div class="newer" id="newer" role="alertdialog" aria-label="Versione più recente" hidden><p></p><small></small><div class="row"><button class="main" id="nw-take">Apri l’altra</button><button id="nw-keep">Tieni questa</button></div></div>
+    <nav class="dock" id="dock" aria-label="Strumenti"><button id="d-room" data-sec="room" aria-expanded="false" aria-controls="side"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h16v5M4 15v5h16v-5"/><path d="M9 12h6"/></svg>Stanza</button><button id="d-style" data-sec="style" aria-expanded="false" aria-controls="side"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.6 0 2-1 1.6-2-.5-1.3.4-2.5 1.9-2.5H18a3 3 0 0 0 3-3C21 7.5 17 3 12 3z"/><path d="M8 11h.01M11 7.5h.01M15.5 8.5h.01"/></svg>Stile</button><button id="d-plan" data-sec="plan" aria-expanded="false" aria-controls="side" aria-label="Disposizione"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"/><path d="M4 13h9M13 4v16"/></svg><span class="lg">Disposizione</span><span class="sm">Pianta</span></button><button id="move-b"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 12.5a1.5 1.5 0 0 1 3 0V14h12v-1.5a1.5 1.5 0 0 1 3 0V18H3z"/></svg>Arredi</button><button id="meas-b" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15 15 3l6 6L9 21z"/><path d="m7 11 2 2M10.5 7.5l3 3M14 4l2 2"/></svg>Misure</button><button id="d-dos" class="main" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg>Dossier</button><button id="d-voce"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-4.500 4v-4H4z"/><path d="M8 9h8M8 12h5"/></svg>Il tuo parere</button></nav>
+    <div class="dock ebar" id="ebar" role="group" aria-label="Modifica gli arredi" hidden><button id="einv" aria-expanded="false" aria-controls="inv"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>Elenco</button><button id="eadd" aria-expanded="false" aria-controls="cat"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Aggiungi</button><button id="eundo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"/></svg>Annulla</button><button id="ereset"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2-5L5 9M5 4v5h5"/></svg>Ripristina</button><button class="main" id="edone"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Fatto</button></div>
+    <div class="ctx" id="ctx" role="group" aria-label="Arredo scelto" hidden><b id="ename"></b><div class="ctxb"><button id="erot"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5"/></svg>Ruota</button><button id="ecol"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.6 0 2-1 1.6-2-.5-1.3.4-2.5 1.9-2.5H18a3 3 0 0 0 3-3C21 7.5 17 3 12 3z"/><path d="M8 11h.01M11 7.5h.01M15.5 8.5h.01"/></svg>Modifica</button><button id="edel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>Togli</button></div></div>
+    <div class="hlabs" id="hlabs" role="group" aria-label="Stanze della casa" hidden></div>
+    <div class="hbtm" id="hbtm"><button id="hb-plan"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 13h6M13 4v6M13 14v6M13 14h3"/></svg>Planimetria</button><button id="hb-out"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 11 9 5l6.500 6M4.500 9.500V19h9V9.500M7.500 19v-5h3v5M19 19v-6M19 13c-1.800 0-2.500-1.500-2.500-3S17.500 6.500 19 6.500 21.500 8.500 21.500 10 20.800 13 19 13"/></svg><span>Vista da fuori</span></button><button id="hb-prj">Progetti</button><button id="hb-fill" class="main" hidden>Arreda tutta la casa</button></div>
+    <div class="empt" id="empt" hidden><h2>Questa stanza è vuota</h2><p>Parti da una proposta su misura oppure metti tu un arredo alla volta.</p><div class="row"><button class="main" id="em-go">Proponi l’arredo</button><button id="em-me">Arreda da zero</button></div></div>
+    <span class="tip" id="tip" hidden></span>
+    <aside class="side" id="side" tabindex="-1" aria-labelledby="stitle" hidden>
+      <div class="shead"><div><p class="sstep" id="sstep"></p><h2 id="stitle"></h2></div><button class="round" id="sclose" aria-label="Chiudi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><button class="skip" id="gskip">Salta</button></div>
+      <div class="sbody" id="sbody">
+        <section class="panel" id="sec-room">
+          <div class="rlevs" id="rlevs" role="group" aria-label="Piani della casa" hidden></div>
+          <div class="rooms" id="rooms" role="group" aria-label="Stanze"></div>
+          <div class="usech" id="usech" hidden><h3>Questa stanza è</h3><div class="huses" id="uses" role="group" aria-label="Tipo di stanza"></div></div>
+          <div id="verh" hidden><h3>Il balcone è</h3><div class="seg wide" role="group" aria-label="Chiusura del balcone"><button id="ver-0" data-v="">Aperto</button><button id="ver-1" data-v="1">Con veranda</button></div></div>
+          <div class="meas" id="meas"></div>
+          <button id="walls-b">Muri, porte e finestre sulla pianta</button>
+          <div class="adv">
+      <div><h3 class="parth">Pavimento, pareti e luci</h3><div class="chips" id="rparts"></div></div>
+      <div class="plan"><svg id="plan" role="group" aria-label="Pianta: trascina porte e finestre lungo le pareti"></svg></div>
+      <div class="opn" id="sopn"><b id="oname"></b><button id="odel">Togli</button></div>
+      <div class="meas" id="odims" role="group"><div data-dim="len"><label for="olen">Larghezza</label><input type="range" id="olen-r" step="0.05" aria-label="Larghezza in metri"><span><input type="text" inputmode="decimal" id="olen" autocomplete="off">m</span></div><div data-dim="hei"><label for="ohei">Altezza</label><input type="range" id="ohei-r" step="0.05" aria-label="Altezza in metri"><span><input type="text" inputmode="decimal" id="ohei" autocomplete="off">m</span></div><div data-dim="sil"><label for="osil">Da terra</label><input type="range" id="osil-r" step="0.05" aria-label="Da terra in metri"><span><input type="text" inputmode="decimal" id="osil" autocomplete="off">m</span></div></div><div id="odoor" class="dopt" hidden></div>
+      <div class="popn" id="popn" hidden><b id="ppname"></b><div class="seg" id="ppform" role="group" aria-label="Forma del pilastro"><button data-v="">Squadrato</button><button data-v="1">Tondo</button></div><div class="odim" role="group"><label><span id="ppwl">Larghezza</span><span class="num"><input type="text" inputmode="decimal" id="ppw" autocomplete="off">m</span></label><label data-pd>Profondità<span class="num"><input type="text" inputmode="decimal" id="ppd" autocomplete="off">m</span></label></div><button id="ppdel">Togli</button></div>
+      <div class="row"><button data-add="door">+ Porta</button><button data-add="window">+ Finestra</button><button data-post>+ Pilastro</button></div>
+      <p class="note">Trascina porte, finestre e pilastri dove si trovano davvero. Toccane una per cambiarne le misure, o tirane i bordi per allargarla.</p>
+          <div class="row"><button id="d-life">Persone e animali</button><button id="p-prj2">Progetti</button></div>
+          <button id="plan-b">Carica o disegna la planimetria di casa</button>
+          <button id="gagain">Rivedi l’avvio guidato</button>
+          <p class="note">Arredi di esempio, non in vendita. Le disposizioni proposte lasciano libere le porte e circa 60 cm per passare.</p>
+          </div>
+        </section>
+        <section id="sec-style">
+          <div class="slist" id="slist">
+            <div class="seg" id="stabs" role="group" aria-label="Cosa scegliere"><button data-t="s" aria-pressed="true">Stile</button><button data-t="c" aria-pressed="false">Colori</button></div>
+            <div class="slist" id="stab-s">
+            <input class="find" id="sfind" type="search" placeholder="Cerca: Luigi XV, chalet, anni 70" aria-label="Cerca uno stile" autocomplete="off" spellcheck="false">
+            <div class="fams" id="fams" role="group" aria-label="Famiglie di stili"></div>
+            <p class="note" id="sfound" role="status" hidden></p>
+            <div class="styles" id="styles" role="group" aria-label="Stile"></div>
+            </div>
+            <p id="sabout"></p>
+            <div class="adv2" id="scustom" hidden><p>Quello che hai scelto a mano resta anche cambiando stile o palette.</p><button id="sclean">Riporta tutto allo stile</button></div>
+            <div class="slist" id="stab-c" hidden>
+            <p class="note" id="paln"></p>
+            <div class="pals" id="pals" role="group" aria-label="Palette"></div>
+            <div class="row mk"><button class="main" id="mnew">Crea la tua palette</button><button id="madd">Creane un’altra</button></div>
+            <div class="adv2" id="paladv" role="status"></div>
+            </div>
+          </div>
+          <div class="slist" id="mia" hidden>
+            <div class="mtop"><button id="mback">Tutte le palette</button><label for="mname">Nome</label><input id="mname" type="text" maxlength="28" autocomplete="off"></div>
+            <h3 id="mideal"></h3>
+            <div class="pals" id="midea" role="group" aria-labelledby="mideal"></div>
+            <h3>I tuoi colori</h3>
+            <div class="mslots" id="mslots" role="group" aria-label="Parte della stanza da colorare"></div>
+            <p class="note" id="mhelp"></p>
+            <div class="msw" id="msw"></div>
+            <label class="mfree" id="mfreeb"><input type="color" id="mfree"><span id="mfreen">Scegli un altro colore</span></label>
+            <div id="mtone"><p class="lab" id="mtonel">Parete di fondo</p><div class="seg" role="group" aria-labelledby="mtonel"><button data-t="0">Uguale</button><button data-t="1">Sfumata</button><button data-t="2">Decisa</button></div></div>
+            <button id="mstat"></button>
+            <div class="adv2" id="madv" role="status"></div>
+            <div class="row"><button id="mdel">Elimina</button><button class="main" id="mdone">Fatto</button></div>
+          </div>
+        </section>
+        <section id="sec-plan">
+          <p class="note" id="count"></p>
+          <div class="cards" id="cards"></div>
+        </section>
+        <section id="sec-life">
+          <div class="who" id="who"></div>
+          <p class="note">Servono a dare la scala umana: usano la stanza in base agli arredi che trovano. Nel dossier non compaiono.</p>
+          <button class="main" id="life-b">Mostra le persone</button>
+        </section>
+      </div>
+      <div class="gfoot" id="gfoot"><button id="gback">Indietro</button><button class="main" id="gnext">Continua</button></div>
+    </aside>
+    <aside class="side" id="inv" aria-labelledby="ititle" hidden><div class="shead"><div><h2 id="ititle">Arredi nella stanza</h2><p class="note" id="icount"></p></div><button class="round" id="iclose" aria-label="Chiudi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="sbody"><h3>Superfici e luci</h3><div class="chips" id="iroom"></div><h3>Mobili e oggetti</h3><ul class="ilist" id="ilist"></ul></div></aside>
+    <aside class="side" id="fix" tabindex="-1" aria-labelledby="ftitle" hidden><div class="shead"><button class="round" id="fback" aria-label="Indietro" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><h2 id="ftitle"></h2><p class="note" id="fsub"></p></div><button class="round" id="fclose" aria-label="Chiudi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="sbody" id="fbody"></div><div class="ffoot" id="ffoot"></div></aside>
+    <aside class="side cat" id="cat" aria-label="Aggiungi un arredo" hidden><div class="shead"><h2>Aggiungi un arredo</h2><button class="round" id="cclose" aria-label="Chiudi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="sbody"><div class="clist" id="clist"></div></div><button id="cempty">Svuota la stanza</button></aside>
+    <aside class="card" id="card" hidden aria-live="polite">
+      <h2 id="cname"></h2><p id="cmat"></p>
+      <dl><div><dt>Larghezza</dt><dd id="cw"></dd></div><div><dt>Profondità</dt><dd id="cd"></dd></div><div><dt>Altezza</dt><dd id="ch"></dd></div></dl><div class="cprod" id="cprod" hidden></div>
+      <div class="row"><button class="ghost" id="cprev" aria-label="Pezzo precedente">Precedente</button><button class="ghost" id="cnext" aria-label="Pezzo successivo">Successivo</button></div>
+      <button class="ghost" id="car">Guardalo a casa tua</button>
+      <button class="ghost" id="cmove">Personalizza</button>
+      <button class="main" id="cback">Torna alla stanza</button>
+    </aside>
+    <div class="walls-ed" id="walls" role="group" aria-label="Modifica i muri" hidden>
+      <div class="whead"><div><h2>I muri</h2><p id="wmsg" role="status"></p></div><button id="wundo">Annulla</button><button class="main" id="wdone">Fatto</button></div>
+      <svg id="wsvg" role="group" aria-label="Pianta grande: trascina pareti, angoli, porte e finestre"></svg>
+      <div class="wctx">
+        <div id="wnone"><button data-add="door">+ Porta</button><button data-add="window">+ Finestra</button><button data-post>+ Pilastro</button><button id="wturn">Ruota</button><button id="wflip">Specchia</button></div>
+        <div id="wopn" hidden><b id="xname"></b><div class="odim" id="xdims" role="group"><label data-dim="len">Larghezza<span class="num"><input type="text" inputmode="decimal" id="xlen" autocomplete="off">m</span></label><label data-dim="hei">Altezza<span class="num"><input type="text" inputmode="decimal" id="xhei" autocomplete="off">m</span></label><label data-dim="sil">Da terra<span class="num"><input type="text" inputmode="decimal" id="xsil" autocomplete="off">m</span></label></div><div id="xdoor" class="dopt" hidden></div><button id="xdel">Togli</button></div>
+        <div id="wpil" hidden><b id="wpname"></b><div class="seg" id="wpform" role="group" aria-label="Forma del pilastro"><button data-v="">Squadrato</button><button data-v="1">Tondo</button></div><div class="odim" role="group"><label><span id="wpwl">Larghezza</span><span class="num"><input type="text" inputmode="decimal" id="wpw" autocomplete="off">m</span></label><label data-pd>Profondità<span class="num"><input type="text" inputmode="decimal" id="wpd" autocomplete="off">m</span></label></div><button id="wpdel">Togli</button></div>
+        <div id="wwall" hidden><label for="wlen">Lunghezza parete</label><span class="num"><input type="text" inputmode="decimal" id="wlen" autocomplete="off">m</span><button id="wsplit">Dividi in due</button></div>
+        <div id="wdot" hidden><span id="wang"></span><button id="wdel">Togli l’angolo</button></div>
+      </div>
+      <div class="wshapes" id="wshapes" role="group" aria-label="Forme di partenza"></div>
+    </div>
+  </section>
+</main>
+<noscript>Per vedere la stanza in 3D serve JavaScript.</noscript>
+<link rel="modulepreload" href="lib/three.module.min.js">
+<link rel="modulepreload" href="lib/three.core.min.js">
+<link rel="modulepreload" href="lib/OrbitControls.js">
+<link rel="modulepreload" href="js/piani.js">
+<link rel="modulepreload" href="js/scale.js">
+<link rel="modulepreload" href="js/logo.js">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/atlas.js">
+<link rel="modulepreload" href="js/catalog.js">
+<link rel="modulepreload" href="js/catasto.js">
+<link rel="modulepreload" href="js/cliente.js">
+<link rel="modulepreload" href="js/colors.js">
+<link rel="modulepreload" href="js/custom.js">
+<link rel="modulepreload" href="js/elettro.js">
+<link rel="modulepreload" href="js/extras.js">
+<link rel="modulepreload" href="js/figures.js">
+<link rel="modulepreload" href="js/fix.js">
+<link rel="modulepreload" href="js/forms.js">
+<link rel="modulepreload" href="js/furniture-rooms.js">
+<link rel="modulepreload" href="js/furniture.js">
+<link rel="modulepreload" href="js/geom.js">
+<link rel="modulepreload" href="js/home.js">
+<link rel="modulepreload" href="js/house.js">
+<link rel="modulepreload" href="js/import.js">
+<link rel="modulepreload" href="js/layout.js">
+<link rel="modulepreload" href="js/life.js">
+<link rel="modulepreload" href="js/lights.js">
+<link rel="modulepreload" href="js/measure.js">
+<link rel="modulepreload" href="js/nuvola.js">
+<link rel="modulepreload" href="js/parole.js">
+<link rel="modulepreload" href="js/pilastri.js">
+<link rel="modulepreload" href="js/planner.js">
+<link rel="modulepreload" href="js/progetti.js">
+<link rel="modulepreload" href="js/rooms.js">
+<link rel="modulepreload" href="js/scan.js">
+<link rel="modulepreload" href="js/scene.js">
+<link rel="modulepreload" href="js/sito.js">
+<link rel="modulepreload" href="js/styles.js">
+<link rel="modulepreload" href="js/textures.js"><link rel="modulepreload" href="js/veri.js">
+<link rel="modulepreload" href="js/cuscini-dati.js">
+<link rel="modulepreload" href="js/cuscini.js">
+<link rel="modulepreload" href="js/arredi.js">
+<link rel="modulepreload" href="js/listini.js">
+<link rel="modulepreload" href="js/preventivo.js">
+<link rel="modulepreload" href="js/ufficio.js">
+<link rel="modulepreload" href="js/uses.js">
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
